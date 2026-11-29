@@ -22,6 +22,10 @@ import androidx.navigation.navArgument
 import com.institution.idscanner.cloud.AppViewModel
 import com.institution.idscanner.cloud.data.Student
 
+// Sentinel for the "no class specified" group: a blank class name would make
+// the route "class/" which matches no destination and crashes navigation.
+private const val NO_CLASS_ARG = "__no_class__"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNav(vm: AppViewModel) {
@@ -63,14 +67,18 @@ fun AppNav(vm: AppViewModel) {
                     onProfile = { nav.navigate("profile/$it") },
                     onAdd = { nav.navigate("form") },
                     isAdmin = true,
-                    onClass = { nav.navigate("class/${android.net.Uri.encode(it)}") }
+                    onClass = {
+                        val arg = if (it.isBlank()) NO_CLASS_ARG else android.net.Uri.encode(it)
+                        nav.navigate("class/$arg")
+                    }
                 )
             }
             composable(
                 "class/{className}",
                 arguments = listOf(navArgument("className") { type = NavType.StringType })
             ) { entry ->
-                val className = android.net.Uri.decode(entry.arguments?.getString("className").orEmpty())
+                val rawClassName = android.net.Uri.decode(entry.arguments?.getString("className").orEmpty())
+                val className = if (rawClassName == NO_CLASS_ARG) "" else rawClassName
                 ClassStudentsScreen(
                     vm, className,
                     onProfile = { nav.navigate("profile/$it") },
