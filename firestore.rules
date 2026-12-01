@@ -1,26 +1,285 @@
 rules_version = '2';
 
-// Firestore security rules for Student ID Scanner Cloud.
+// Firestore security rules for Student ID Scanner Cloud (merged).
 //
-// Every document lives under users/{userId}/... and a signed-in user may
-// only read or write inside their OWN userId folder. Nobody else —
-// including other signed-in users — can read or write it. Unauthenticated
-// access is denied everywhere.
+// This file lives in the scanner repo as firestore.rules and IS the
+// deployable merged result: the owner block (a signed-in user may
+// read/write only their OWN users/{uid} folder) PLUS the guardian
+// read blocks below, PLUS (v1.9) read blocks for examRoutines,
+// notices, homework and classRoutines. Paste the WHOLE file into
+// Firebase console > Firestore Database > Rules, then Publish.
+// The guardian blocks come from the guardian repo's
+// firestore-guardian.rules; keep the two in sync when either side
+// changes.
 //
-// Paste these rules into Firebase console > Firestore Database > Rules,
-// then Publish.
+// HOW GUARDIAN AUTHORIZATION WORKS
+// A guardian signs in with Firebase Email/Password Auth. Firebase puts
+// the account email in the Auth token as request.auth.token.email.
+// The scanner app writes one document per guardian at
+// users/{ownerUid}/guardianLinks/{linkId} with
+// { email, phone, studentIds[], fcmTokens[] }, where `email` is the
+// guardian's lowercased, trimmed email and the document id SHOULD be
+// that same lowercased email (see "EMAIL LINK DOC ID" below). A
+// guardian may READ (only) the data of owners who linked that email,
+// and only the linked students' documents. Guardians can NEVER write
+// students, attendance, holidays or settings — the only write allowed
+// to a guardian is appending their own FCM token to their own link
+// document (fcmTokens only, via arrayUnion).
+//
+// The older phone/OTP authorization (request.auth.token.phone_number
+// matching a guardianLinks doc's `phone` field / document id) is KEPT
+// below with the same scope, so links written before the email login
+// change keep working. New links are email-based; the guardian app
+// itself no longer signs in with phone/OTP.
+//
+// EMAIL LINK DOC ID — READ BEFORE DEPLOYING
+// The guardianLinks match below is field-based: a guardian may
+// get/list the link doc whose `email` field equals their token email.
+// The downstream matches (students, attendance, holidays,
+// notifications, profile) use get() on a single known path, so they
+// look up users/{ownerUid}/guardianLinks/{lowercased token email} and
+// check that doc's `email` field matches. The scanner app MUST
+// therefore use the lowercased email as the guardianLinks document
+// id (and store the same value in the `email` field). If a link doc
+// has any other id, its collectionGroup resolution in the app still
+// works, but downstream reads under that owner will be DENIED by
+// these rules. The client always resolves via the `email` field
+// query and writes FCM tokens to the resolved (email-keyed) doc id
+// it found, so client and rules agree when the id is the email.
+//
+// KNOWN LIMITS — READ BEFORE DEPLOYING (also in README-GUARDIAN.md):
+//  1. collectionGroup query: the guardian app finds its links with a
+//     collectionGroup("guardianLinks") query. That query is allowed
+//     by the recursive-wildcard guardianLinks match below (the scoped
+//     /users/{userId}/guardianLinks match alone does NOT cover
+//     collection group queries) AND needs a collection-group
+//     index on guardianLinks.email (create it in the console —
+//     Firestore shows a create-index link on the first failed query).
+//     Until the index exists, login fails at the resolution step
+//     with a retry screen; no data is shown. (The legacy phone
+//     query needed the same index on guardianLinks.phone.)
+//  2. List vs get: Firestore rules cannot filter a collection LIST
+//     down to "only the linked studentIds" — a list permission is
+//     all-or-nothing for the query. The rules below therefore allow
+//     `get` on a single student/attendance document ONLY when that
+//     student is linked, and allow `list` on students/attendance/
+//     holidays/notifications only to a guardian who has ANY link
+//     under that owner. The guardian CLIENT never issues a bare
+//     collection list for students (it reads one document per linked
+//     student) and queries attendance only with
+//     whereEqualTo("studentId", <linked id>). The residual risk is
+//     that a modified client holding a valid link could list the
+//     owner's whole students collection. If that risk is not
+//     acceptable, do not deploy the `list` grants: keep `get` only,
+//     and change the client's attendance/holiday/notification reads
+//     to per-document gets (they would then need known document ids
+//     or a different query shape). This trade-off is deliberate and
+//     documented — do not silently widen it.
+//  3. History is never readable by guardians (no rule grants it).
+//  4. A Google-signed-in owner has NO phone_number token claim, so
+//     the phone-based guardian rules grant owners nothing extra;
+//     owners keep using the existing owner block. (An owner who
+//     also has a guardian link under another UID is unaffected.)
+//  5. Exam routines, notices, homework and class routines
+//     (v1.9): get+list for ANY linked guardian under that owner,
+//     the same whole-collection trade-off as holidays (limit #2).
+//     The guardian app filters homework/class routines to the
+//     linked student's class on the client. Guardians can NEVER
+//     write these collections.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // A user may read/write only their own folder, including every
-    // subcollection (students, attendance, history, settings).
+
+    // ---- Existing owner rules (KEEP — copied from firestore.rules) ----
+    // A signed-in user may read/write only their OWN folder.
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Deny everything else by default.
+    // ---- Guardian helpers: phone (legacy, kept) ----
+    // .get() with a default is required: Google-signed-in tokens carry no
+    // phone_number claim, and dot access on a missing claim errors.
+    function verifiedPhone() {
+      return request.auth != null ? request.auth.token.get('phone_number', null) : null;
+    }
+
+    function guardianLinkDoc(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(verifiedPhone()));
+    }
+
+    function isLinkedGuardian(userId) {
+      return verifiedPhone() != null &&
+        exists(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(verifiedPhone()));
+    }
+
+    function linkedStudentIds(userId) {
+      return isLinkedGuardian(userId)
+        ? guardianLinkDoc(userId).data.studentIds : [];
+    }
+
+    function isLinkedStudent(userId, studentId) {
+      return studentId in linkedStudentIds(userId);
+    }
+
+    // ---- Guardian helpers: email ----
+    // Token email, lowercased/trimmed to match the stored `email`
+    // field (the client lowercases/trims before querying, and the
+    // scanner app stores the lowercased email).
+    // .get() with a default is required: dot access on a missing claim
+    // errors; the token may carry no email claim.
+    function tokenEmail() {
+      return request.auth != null && request.auth.token.get('email', null) != null
+        ? request.auth.token.get('email', null).lower() : null;
+    }
+
+    // The email-keyed link doc: document id == lowercased token email.
+    function emailLinkDoc(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(tokenEmail()));
+    }
+
+    function isEmailLinkedGuardian(userId) {
+      return tokenEmail() != null &&
+        exists(/databases/$(database)/documents/users/$(userId)/guardianLinks/$(tokenEmail())) &&
+        emailLinkDoc(userId).data.get('email', null) == tokenEmail();
+    }
+
+    function emailLinkedStudentIds(userId) {
+      return isEmailLinkedGuardian(userId)
+        ? emailLinkDoc(userId).data.studentIds : [];
+    }
+
+    function isEmailLinkedStudent(userId, studentId) {
+      return studentId in emailLinkedStudentIds(userId);
+    }
+
+    // A link doc belongs to this guardian when its `email` field
+    // matches the token email (field-based, used for the
+    // guardianLinks match itself, including collectionGroup queries).
+    function isOwnEmailLink() {
+      return tokenEmail() != null && resource.data.get('email', null) == tokenEmail();
+    }
+
+    // ---- Guardian links ----
+    // A guardian may read ONLY their own link document(s): by phone
+    // (legacy: doc id / `phone` field is their verified number) or by
+    // email (the link doc's `email` field is their token email — this
+    // is what the collectionGroup query returns).
+    // Owners keep full access via the owner block above.
+    // Guardians may UPDATE only the fcmTokens field of their own link
+    // (arrayUnion from the app); create/delete stay owner-only.
+    match /users/{userId}/guardianLinks/{linkId} {
+      allow get, list: if (verifiedPhone() != null && verifiedPhone() == linkId) ||
+        isOwnEmailLink();
+      allow update: if ((verifiedPhone() != null && verifiedPhone() == linkId) ||
+          isOwnEmailLink()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmTokens']);
+    }
+
+// ---- Guardian links, collection group ----
+// The scoped match above does not cover collectionGroup queries:
+// Firestore evaluates a collectionGroup("guardianLinks") query
+// against a recursive-wildcard match. Same conditions as the
+// scoped match — a guardian may read ONLY their own link
+// document(s), and update ONLY the fcmTokens field.
+    match /{path=**}/guardianLinks/{linkId} {
+      allow get, list: if (verifiedPhone() != null && verifiedPhone() == linkId) ||
+        isOwnEmailLink();
+      allow update: if ((verifiedPhone() != null && verifiedPhone() == linkId) ||
+          isOwnEmailLink()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmTokens']);
+    }
+
+    // ---- Students (read-only for guardians, linked students only) ----
+    match /users/{userId}/students/{studentId} {
+      allow get: if isLinkedStudent(userId, studentId) ||
+        isEmailLinkedStudent(userId, studentId);
+      // List grant: see limit #2 above. The client never lists.
+      allow list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // ---- Attendance (read-only for guardians) ----
+    match /users/{userId}/attendance/{docId} {
+      allow get: if isLinkedStudent(userId, resource.data.studentId) ||
+        isEmailLinkedStudent(userId, resource.data.studentId);
+      // List grant: see limit #2 above. The client queries only with
+      // whereEqualTo("studentId", <linked id>).
+      allow list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // ---- Holidays (read-only for guardians of this owner) ----
+    match /users/{userId}/holidays/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // ---- Notification history (read-only for guardians of this owner) ----
+    match /users/{userId}/notifications/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // ---- Exam routines / notices / homework / class routines ----
+    // (v1.9, written only from the scanner app's PIN-gated Admin
+    // section.) Read-only for guardians of this owner, same as
+    // holidays above: a linked guardian reads the whole collection
+    // under that owner; the guardian app filters homework/class
+    // routines to the linked student's class on the client.
+    // Guardians can NEVER write these collections — writes stay
+    // owner-only via the owner block above.
+    match /users/{userId}/examRoutines/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/notices/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/homework/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    match /users/{userId}/classRoutines/{docId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // ---- Owner profile: institution name (read-only for guardians) ----
+    match /users/{userId}/settings/profile {
+      allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
+    // Deny everything else by default (including history for guardians).
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
+
+// DEPLOY INSTRUCTIONS
+//  1. Open Firebase console > Firestore Database > Rules for the
+//     student-id-scanner-cloud project.
+//  2. Replace the whole Rules content with THIS file (it already
+//     contains the owner block + the guardian blocks + the v1.9
+//     examRoutines/notices/homework/classRoutines blocks).
+//  3. Publish. Test in the Rules Playground as an Email/Password user:
+//     - get users/{ownerUid}/students/{linkedId} with
+//       auth.token.email = the linked (lowercased) email -> allowed.
+//     - get users/{ownerUid}/students/{otherId} with the same token
+//       -> denied.
+//     - get/list users/{ownerUid}/examRoutines/{anyId},
+//       notices/{anyId}, homework/{anyId} and
+//       classRoutines/{anyId} with the linked email -> allowed.
+//     - get/list any of those four collections with an UNLINKED
+//       email (no guardianLinks doc under that owner) -> denied.
+//     - collectionGroup get/list on guardianLinks with
+//       auth.token.email = the linked email -> only the matching
+//       link doc(s) returned.
+//     (Phone-Auth playground tests still work the same way with
+//     auth.token.phone_number.)
+//  4. Create the collection-group index: in the console, Firestore
+//     Database > Indexes > add a collection-group index for
+//     collection ID "guardianLinks", field "email" ascending. (Or
+//     follow the create-index link from the first failed query error.)
+//     Keep the legacy "phone" collection-group index if phone links
+//     are still in use.
+//  5. Keep this file and the guardian repo's
+//     firestore-guardian.rules in sync: this file is the merged
+//     result that gets published; the guardian file documents the
+//     guardian additions on their own.

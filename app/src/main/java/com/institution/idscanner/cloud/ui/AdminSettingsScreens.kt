@@ -58,7 +58,8 @@ fun AdminScreen(
     vm: AppViewModel,
     onStudents: () -> Unit,
     onAdd: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onContent: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -251,6 +252,10 @@ fun AdminScreen(
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
                 Text("প্রতিষ্ঠানের নাম ও PIN পরিবর্তন করুন")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onContent, modifier = Modifier.fillMaxWidth()) {
+                Text("পরীক্ষার রুটিন / নোটিশ / বাড়ির কাজ / ক্লাস রুটিন")
             }
             if (message.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(message) }
             Spacer(Modifier.height(10.dp))

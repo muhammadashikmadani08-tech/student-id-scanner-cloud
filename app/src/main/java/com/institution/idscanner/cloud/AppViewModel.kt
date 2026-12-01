@@ -9,7 +9,11 @@ import com.institution.idscanner.cloud.auth.AuthManager
 import com.institution.idscanner.cloud.data.AttendanceRecord
 import com.institution.idscanner.cloud.data.CloudRepository
 import com.institution.idscanner.cloud.data.CloudSettings
+import com.institution.idscanner.cloud.data.ClassRoutine
+import com.institution.idscanner.cloud.data.ExamRoutine
 import com.institution.idscanner.cloud.data.Holiday
+import com.institution.idscanner.cloud.data.Homework
+import com.institution.idscanner.cloud.data.Notice
 import com.institution.idscanner.cloud.data.ScanHistory
 import com.institution.idscanner.cloud.data.Student
 import com.institution.idscanner.cloud.util.LogoStore
@@ -34,6 +38,15 @@ class AppViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     /** Live list of holidays (users/{uid}/holidays), oldest date first. */
     val holidays: StateFlow<List<Holiday>> = repo.holidays
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Live lists for the PIN-gated Admin content screens (v1.9). */
+    val examRoutines: StateFlow<List<ExamRoutine>> = repo.examRoutines
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val notices: StateFlow<List<Notice>> = repo.notices
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val homework: StateFlow<List<Homework>> = repo.homework
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val classRoutines: StateFlow<List<ClassRoutine>> = repo.classRoutines
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val institutionName = settings.institutionName
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
@@ -127,6 +140,19 @@ class AppViewModel(
     /** Adds/overwrites one holiday (date "yyyy-MM-dd", validated by the UI). */
     fun addHoliday(holiday: Holiday) = viewModelScope.launch { repo.addHoliday(holiday) }
     fun deleteHoliday(date: String) = viewModelScope.launch { repo.deleteHoliday(date) }
+    /** Exam routines, notices, homework and class routines (v1.9, Admin-only entry). */
+    fun addExamRoutine(routine: ExamRoutine) = viewModelScope.launch { repo.addExamRoutine(routine) }
+    fun updateExamRoutine(routine: ExamRoutine) = viewModelScope.launch { repo.updateExamRoutine(routine) }
+    fun deleteExamRoutine(id: String) = viewModelScope.launch { repo.deleteExamRoutine(id) }
+    fun addNotice(notice: Notice) = viewModelScope.launch { repo.addNotice(notice) }
+    fun updateNotice(notice: Notice) = viewModelScope.launch { repo.updateNotice(notice) }
+    fun deleteNotice(id: String) = viewModelScope.launch { repo.deleteNotice(id) }
+    fun addHomework(item: Homework) = viewModelScope.launch { repo.addHomework(item) }
+    fun updateHomework(item: Homework) = viewModelScope.launch { repo.updateHomework(item) }
+    fun deleteHomework(id: String) = viewModelScope.launch { repo.deleteHomework(id) }
+    fun addClassRoutine(routine: ClassRoutine) = viewModelScope.launch { repo.addClassRoutine(routine) }
+    fun updateClassRoutine(routine: ClassRoutine) = viewModelScope.launch { repo.updateClassRoutine(routine) }
+    fun deleteClassRoutine(id: String) = viewModelScope.launch { repo.deleteClassRoutine(id) }
     fun setInstitutionName(name: String) = viewModelScope.launch { settings.setInstitutionName(name) }
     fun setAdminPin(pin: String) = viewModelScope.launch { settings.setAdminPin(pin) }
 

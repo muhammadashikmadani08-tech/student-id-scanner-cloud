@@ -36,6 +36,10 @@ class CloudRepository(val uid: String) {
     private fun historyRef() = userDoc().collection("history")
     private fun holidaysRef() = userDoc().collection("holidays")
     private fun guardianLinksRef() = userDoc().collection("guardianLinks")
+    private fun examRoutinesRef() = userDoc().collection("examRoutines")
+    private fun noticesRef() = userDoc().collection("notices")
+    private fun homeworkRef() = userDoc().collection("homework")
+    private fun classRoutinesRef() = userDoc().collection("classRoutines")
     private fun profileRef() = userDoc().collection("settings").document("profile")
 
     val allStudents: Flow<List<Student>> = callbackFlow {
@@ -286,6 +290,199 @@ class CloudRepository(val uid: String) {
 
     suspend fun deleteHoliday(date: String) {
         holidaysRef().document(date.trim()).delete().await()
+    }
+
+    // ---- Exam routines, notices, homework, class routines (v1.9) ----
+    //
+    // Admin-only entry screens (inside the PIN-gated Admin section)
+    // write these collections; the guardian app reads them (see
+    // firestore.rules). Document ids are auto-generated and mirrored
+    // onto each model's @Exclude `id` field when read, exactly like
+    // ScanHistory/AttendanceRecord above. All fields are trimmed on
+    // write, following addHoliday above.
+
+    /** Live list of exam routines, earliest date first. */
+    val examRoutines: Flow<List<ExamRoutine>> = callbackFlow {
+        val reg = examRoutinesRef().orderBy("date").addSnapshotListener { snap, _ ->
+            val list = snap?.documents?.mapNotNull { doc ->
+                doc.toObject(ExamRoutine::class.java)?.also { it.id = doc.id }
+            }.orEmpty()
+            trySend(list.sortedWith(compareBy<ExamRoutine>({ it.date }, { it.examName }, { it.subject })))
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun addExamRoutine(routine: ExamRoutine) {
+        examRoutinesRef().add(
+            ExamRoutine(
+                year = routine.year.trim(), examName = routine.examName.trim(),
+                subject = routine.subject.trim(), date = routine.date.trim(),
+                time = routine.time.trim()
+            )
+        ).await()
+    }
+
+    suspend fun updateExamRoutine(routine: ExamRoutine) {
+        val id = routine.id.trim()
+        if (id.isBlank()) return
+        examRoutinesRef().document(id).set(
+            ExamRoutine(
+                year = routine.year.trim(), examName = routine.examName.trim(),
+                subject = routine.subject.trim(), date = routine.date.trim(),
+                time = routine.time.trim()
+            ),
+            SetOptions.merge()
+        ).await()
+    }
+
+    suspend fun deleteExamRoutine(id: String) {
+        val trimmed = id.trim()
+        if (trimmed.isBlank()) return
+        examRoutinesRef().document(trimmed).delete().await()
+    }
+
+    /** Live list of notices, newest first (by server timestamp). */
+    val notices: Flow<List<Notice>> = callbackFlow {
+        val reg = noticesRef().orderBy("createdAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(Notice::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /**
+     * Adds a notice. [Notice.createdAt] is always the Firestore server
+     * timestamp (FieldValue.serverTimestamp), so the stored value is
+     * a real Timestamp in Firestore, never a phone clock value.
+     */
+    suspend fun addNotice(notice: Notice) {
+        noticesRef().add(
+            mapOf(
+                "title" to notice.title.trim(),
+                "body" to notice.body.trim(),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    /**
+     * Updates a notice's title/body only: `createdAt` is never
+     * overwritten, so the original creation time is kept.
+     */
+    suspend fun updateNotice(notice: Notice) {
+        val id = notice.id.trim()
+        if (id.isBlank()) return
+        noticesRef().document(id).set(
+            mapOf(
+                "title" to notice.title.trim(),
+                "body" to notice.body.trim()
+            ),
+            SetOptions.merge()
+        ).await()
+    }
+
+    suspend fun deleteNotice(id: String) {
+        val trimmed = id.trim()
+        if (trimmed.isBlank()) return
+        noticesRef().document(trimmed).delete().await()
+    }
+
+    /** Live list of homework, newest date first. */
+    val homework: Flow<List<Homework>> = callbackFlow {
+        val reg = homeworkRef().orderBy("date", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(Homework::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(
+                    list.sortedWith(
+                        compareByDescending<Homework> { it.date }
+                            .thenBy { it.className }.thenBy { it.subject }
+                    )
+                )
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun addHomework(item: Homework) {
+        homeworkRef().add(
+            Homework(
+                className = item.className.trim(), subject = item.subject.trim(),
+                details = item.details.trim(), date = item.date.trim()
+            )
+        ).await()
+    }
+
+    suspend fun updateHomework(item: Homework) {
+        val id = item.id.trim()
+        if (id.isBlank()) return
+        homeworkRef().document(id).set(
+            Homework(
+                className = item.className.trim(), subject = item.subject.trim(),
+                details = item.details.trim(), date = item.date.trim()
+            ),
+            SetOptions.merge()
+        ).await()
+    }
+
+    suspend fun deleteHomework(id: String) {
+        val trimmed = id.trim()
+        if (trimmed.isBlank()) return
+        homeworkRef().document(trimmed).delete().await()
+    }
+
+    /**
+     * Live list of class routines, ordered by day (Saturday first,
+     * Friday last — see CLASS_ROUTINE_DAY_ORDER), then class, then
+     * time. The day ordering is done on the client so no composite
+     * Firestore index is needed.
+     */
+    val classRoutines: Flow<List<ClassRoutine>> = callbackFlow {
+        val reg = classRoutinesRef().addSnapshotListener { snap, _ ->
+            val list = snap?.documents?.mapNotNull { doc ->
+                doc.toObject(ClassRoutine::class.java)?.also { it.id = doc.id }
+            }.orEmpty()
+            trySend(
+                list.sortedWith(
+                    compareBy<ClassRoutine>(
+                        { CLASS_ROUTINE_DAY_ORDER.indexOf(it.dayOfWeek).takeIf { idx -> idx >= 0 } ?: Int.MAX_VALUE },
+                        { it.className },
+                        { it.time }
+                    )
+                )
+            )
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun addClassRoutine(routine: ClassRoutine) {
+        classRoutinesRef().add(
+            ClassRoutine(
+                className = routine.className.trim(), dayOfWeek = routine.dayOfWeek.trim(),
+                subject = routine.subject.trim(), time = routine.time.trim()
+            )
+        ).await()
+    }
+
+    suspend fun updateClassRoutine(routine: ClassRoutine) {
+        val id = routine.id.trim()
+        if (id.isBlank()) return
+        classRoutinesRef().document(id).set(
+            ClassRoutine(
+                className = routine.className.trim(), dayOfWeek = routine.dayOfWeek.trim(),
+                subject = routine.subject.trim(), time = routine.time.trim()
+            ),
+            SetOptions.merge()
+        ).await()
+    }
+
+    suspend fun deleteClassRoutine(id: String) {
+        val trimmed = id.trim()
+        if (trimmed.isBlank()) return
+        classRoutinesRef().document(trimmed).delete().await()
     }
 
     // ---- Guardian links (users/{uid}/guardianLinks/{E.164 phone or email}) ----

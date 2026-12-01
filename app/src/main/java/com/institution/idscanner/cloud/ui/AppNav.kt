@@ -95,9 +95,24 @@ fun AppNav(vm: AppViewModel) {
             }
             composable("history") { HistoryScreen(vm) { nav.navigate("profile/$it") } }
             composable("admin") {
-                AdminScreen(vm, onStudents = { nav.navigate("students") }, onAdd = { nav.navigate("form") }, onSettings = { nav.navigate("settings") })
+                AdminScreen(vm, onStudents = { nav.navigate("students") }, onAdd = { nav.navigate("form") }, onSettings = { nav.navigate("settings") }, onContent = { nav.navigate("admin-content") })
             }
             composable("settings") { SettingsScreen(vm) { nav.popBackStack() } }
+            // PIN-gated content screens: only reachable from
+            // AdminScreen, after the Admin PIN has been entered
+            // (see AdminScreen "onContent"), like "settings" above.
+            composable("admin-content") {
+                AdminContentMenuScreen(
+                    onExamRoutines = { nav.navigate("exam-routines") },
+                    onNotices = { nav.navigate("notices") },
+                    onHomework = { nav.navigate("homework") },
+                    onClassRoutines = { nav.navigate("class-routines") }
+                )
+            }
+            composable("exam-routines") { ExamRoutinesScreen(vm) }
+            composable("notices") { NoticesScreen(vm) }
+            composable("homework") { HomeworkScreen(vm) }
+            composable("class-routines") { ClassRoutinesScreen(vm) }
             composable("form") {
                 StudentFormScreen(vm, existing = null) { nav.popBackStack() }
             }
