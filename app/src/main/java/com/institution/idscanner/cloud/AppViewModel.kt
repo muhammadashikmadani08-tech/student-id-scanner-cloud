@@ -1,6 +1,7 @@
 package com.institution.idscanner.cloud
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -128,6 +129,29 @@ class AppViewModel(
     fun deleteHoliday(date: String) = viewModelScope.launch { repo.deleteHoliday(date) }
     fun setInstitutionName(name: String) = viewModelScope.launch { settings.setInstitutionName(name) }
     fun setAdminPin(pin: String) = viewModelScope.launch { settings.setAdminPin(pin) }
+
+    /** Intent to launch for Google re-authentication (forgot-PIN flow), or null if not configured. */
+    fun pinResetSignInIntent(): Intent? = auth.signInIntent()
+
+    /**
+     * Re-authenticates the signed-in user with a fresh Google sign-in.
+     * Returns an error message, or null on success.
+     */
+    suspend fun reauthenticateWithGoogle(data: Intent?): String? = auth.reauthenticateWithGoogle(data)
+
+    /**
+     * Writes a new Admin PIN for the signed-in account (forgot-PIN flow,
+     * only called after Google re-authentication). Returns an error
+     * message, or null on success.
+     */
+    suspend fun resetAdminPin(pin: String): String? {
+        return try {
+            settings.setAdminPin(pin)
+            null
+        } catch (e: Exception) {
+            "PIN সেভ হয়নি: ${e.message ?: "অজানা ত্রুটি"}"
+        }
+    }
 
     fun signOut() = viewModelScope.launch { auth.signOut() }
 }
