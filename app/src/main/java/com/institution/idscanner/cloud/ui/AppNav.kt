@@ -37,7 +37,7 @@ fun AppNav(vm: AppViewModel) {
         topBar = {
             if (route != "home") {
                 TopAppBar(
-                    title = { Text("Student ID Scanner Cloud") },
+                    title = { Text("Student id card") },
                     navigationIcon = {
                         IconButton(onClick = { nav.popBackStack() }) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
