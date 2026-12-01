@@ -54,7 +54,7 @@ fun LoginScreen(auth: AuthManager) {
         Text("🎓", style = MaterialTheme.typography.displayMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Student ID Scanner Cloud",
+            "Student id card",
             style = MaterialTheme.typography.headlineMedium,
             textAlign = TextAlign.Center
         )
