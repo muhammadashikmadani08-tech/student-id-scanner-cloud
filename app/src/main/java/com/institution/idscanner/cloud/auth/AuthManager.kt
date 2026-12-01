@@ -79,6 +79,37 @@ class AuthManager(private val context: Context) {
     /** True when the Google services config is present in this build. */
     fun isConfigured(): Boolean = googleClient() != null
 
+    /**
+     * Re-authenticates the currently signed-in Firebase user with a fresh
+     * Google sign-in (the "forgot PIN" flow). The Google account picked
+     * MUST be the same account signed into the app: the email is checked
+     * first, and Firebase reauthenticate() itself fails when the
+     * credential belongs to a different user — so another account can
+     * never reset this account's PIN. The signed-in user is NOT changed.
+     * Returns an error message, or null on success.
+     */
+    suspend fun reauthenticateWithGoogle(data: Intent?): String? {
+        val user = auth.currentUser
+            ?: return "লগইন করা নেই। আবার লগইন করুন।"
+        return try {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(data)
+            val account: GoogleSignInAccount = task.getResult(ApiException::class.java)
+            val accountEmail = account.email
+            if (!accountEmail.isNullOrBlank() && !user.email.isNullOrBlank() && accountEmail != user.email) {
+                return "আপনি অন্য Gmail ($accountEmail) দিয়ে Google লগইন করেছেন। PIN রিসেট করতে এই ফোনে লগইন করা Gmail (${user.email}) দিয়েই Google লগইন করুন।"
+            }
+            val idToken = account.idToken
+                ?: return "Google লগইন থেকে টোকেন পাওয়া যায়নি। আবার চেষ্টা করুন।"
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            user.reauthenticate(credential).await()
+            null
+        } catch (e: ApiException) {
+            "Google লগইন বাতিল হয়েছে বা ব্যর্থ হয়েছে। (কোড: ${e.statusCode})"
+        } catch (e: Exception) {
+            "যাচাই ব্যর্থ: এই ফোনে লগইন করা Gmail দিয়েই Google লগইন করুন। (${e.message ?: "অজানা ত্রুটি"})"
+        }
+    }
+
     suspend fun signOut() {
         try {
             googleClient()?.signOut()?.await()
