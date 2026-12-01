@@ -23,10 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +66,13 @@ fun AdminScreen(
     var entered by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    // Forgot-PIN flow: after Google re-authentication succeeds, the user
+    // sets a new PIN (entered twice) without knowing the old one.
+    var resetting by remember { mutableStateOf(false) }
+    var newPin1 by remember { mutableStateOf("") }
+    var newPin2 by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val signedInEmail by vm.currentUserEmail.collectAsState()
     val students by vm.students.collectAsState()
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -108,25 +117,116 @@ fun AdminScreen(
             }.onFailure { message = "Export ব্যর্থ: ${it.message}" }
         }
     }
+    // Forgot-PIN: re-authenticate with the SAME Google account that is
+    // signed into the app; only then may the PIN be replaced.
+    val pinResetLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        scope.launch {
+            busy = true
+            val error = vm.reauthenticateWithGoogle(result.data)
+            busy = false
+            if (error == null) {
+                resetting = true
+                message = ""
+            } else {
+                message = error
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("Admin Section", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(12.dp))
         if (!unlocked) {
-            Text("Admin PIN দিন (ডিফল্ট: 1234)। Settings থেকে PIN বদলানো যায়।")
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = entered, onValueChange = { entered = it },
-                label = { Text("PIN") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { unlocked = entered == pin; if (!unlocked) message = "ভুল PIN।" },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Unlock করুন") }
+            if (!resetting) {
+                Text("Admin PIN দিন (ডিফল্ট: 1234)। Settings থেকে PIN বদলানো যায়।")
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = entered, onValueChange = { entered = it },
+                    label = { Text("PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { unlocked = entered == pin; if (!unlocked) message = "ভুল PIN।" },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unlock করুন") }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = {
+                        val intent = vm.pinResetSignInIntent()
+                        if (intent == null) {
+                            message = "Google লগইন সেটআপ হয়নি। আসল google-services.json ফাইলটি অ্যাপে বসাতে হবে।"
+                        } else {
+                            pinResetLauncher.launch(intent)
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("পিন ভুলে গেছি?") }
+                if (busy) {
+                    Spacer(Modifier.height(8.dp))
+                    CircularProgressIndicator()
+                }
+            } else {
+                Text("নতুন PIN সেট করুন", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Google দিয়ে যাচাই সম্পন্ন হয়েছে। এখন নতুন PIN দিন — এই PIN-ই এই অ্যাকাউন্টের Admin PIN হিসেবে সেভ হবে।")
+                if (signedInEmail.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("লগইন করা অ্যাকাউন্ট: $signedInEmail", style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newPin1, onValueChange = { newPin1 = it },
+                    label = { Text("নতুন PIN (কমপক্ষে 4 সংখ্যা)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newPin2, onValueChange = { newPin2 = it },
+                    label = { Text("নতুন PIN আবার দিন") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val pin1 = newPin1.trim()
+                        val pin2 = newPin2.trim()
+                        when {
+                            pin1.length < 4 || !pin1.all { it.isDigit() } -> message = "PIN কমপক্ষে 4 সংখ্যার হতে হবে।"
+                            pin1 != pin2 -> message = "দুইবার একই PIN দিন — PIN মিলছে না।"
+                            else -> scope.launch {
+                                busy = true
+                                val error = vm.resetAdminPin(pin1)
+                                busy = false
+                                if (error == null) {
+                                    newPin1 = ""
+                                    newPin2 = ""
+                                    resetting = false
+                                    unlocked = true
+                                    message = "নতুন PIN সেট হয়েছে।"
+                                } else {
+                                    message = error
+                                }
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("নতুন PIN সেভ করুন") }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = { resetting = false; newPin1 = ""; newPin2 = ""; message = "" },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("বাতিল করুন") }
+            }
             if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message) }
         } else {
             Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add Student") }
