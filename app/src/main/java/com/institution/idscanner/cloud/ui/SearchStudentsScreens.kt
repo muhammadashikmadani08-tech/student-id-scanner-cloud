@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.institution.idscanner.cloud.AppViewModel
+import java.text.Normalizer
 
 @Composable
 fun SearchScreen(vm: AppViewModel, onProfile: (String) -> Unit) {
@@ -106,18 +107,78 @@ fun StudentsScreen(
     }
 }
 
-/** Display order of classes, matched by keyword contained in the class name. */
+/** Display order of classes. Matching is normalization-robust: stored class
+ * names can differ from these literals in Unicode composition (e.g. decomposed
+ * vowel signs) or carry suffixes such as "শ্রেণী", so each name is NFC
+ * normalized, stripped of zero-width characters and suffixes, then matched
+ * exactly, by containment, and finally by Bengali/Arabic numeral forms
+ * ("৩য়" / "3rd" = তৃতীয়). Blank class names sort last; unknown names sort
+ * after the known classes, alphabetically via the secondary name sort. */
 internal object ClassOrder {
     private val ranks = listOf(
         "শিশু", "প্রথম", "দ্বিতীয়", "তৃতীয়", "চতুর্থ", "পঞ্চম",
         "ষষ্ঠ", "সপ্তম", "অষ্টম", "নবম", "দশম", "একাদশ", "দ্বাদশ"
     )
 
+    // Numeral spellings that mean the same class, e.g. "৩য়" / "3rd" = তৃতীয়.
+    private val numeralRanks = mapOf(
+        "১ম" to 0, "1st" to 0, "১" to 0,
+        "২য়" to 1, "2nd" to 1, "২" to 1,
+        "৩য়" to 2, "3rd" to 2, "৩" to 2,
+        "৪র্থ" to 3, "4th" to 3, "৪" to 3,
+        "৫ম" to 4, "5th" to 4, "৫" to 4,
+        "৬ষ্ঠ" to 5, "6th" to 5, "৬" to 5,
+        "৭ম" to 6, "7th" to 6, "৭" to 6,
+        "৮ম" to 7, "8th" to 7, "৮" to 7,
+        "৯ম" to 8, "9th" to 8, "৯" to 8,
+        "১০ম" to 9, "10th" to 9, "১০" to 9,
+        "১১শ" to 10, "১১তম" to 10, "11th" to 10, "১১" to 10,
+        "১২শ" to 11, "১২তম" to 11, "12th" to 11, "১২" to 11
+    )
+
+    private val suffixes = listOf(
+        "শ্রেণী", "শ্রেণি", "শ্রেণীঃ", "শ্রেনী", "শ্রেনি", "class", "cls"
+    )
+
+    /** NFC-normalize, drop zero-width characters, trim, collapse whitespace. */
+    private fun normalize(raw: String): String {
+        var s = Normalizer.normalize(raw, Normalizer.Form.NFC)
+        s = s.replace(Regex("[\u200B\u200C\u200D\uFEFF]"), "")
+        return s.trim().replace(Regex("\\s+"), " ")
+    }
+
+    /** Remove a trailing class suffix ("শ্রেণী", "class", ...) and punctuation. */
+    private fun stripSuffix(name: String): String {
+        var s = name
+        var changed: Boolean
+        do {
+            changed = false
+            s = s.trim().trimEnd('.', ',', ':', 'ঃ', ';', ')', ']', '}')
+            for (suffix in suffixes) {
+                if (s.length > suffix.length && s.endsWith(suffix, ignoreCase = true)) {
+                    s = s.substring(0, s.length - suffix.length).trim()
+                    changed = true
+                    break
+                }
+            }
+        } while (changed)
+        return s.trim()
+    }
+
     fun rank(className: String): Int {
-        val name = className.trim()
-        if (name.isBlank()) return ranks.size
-        val index = ranks.indexOfFirst { name.contains(it) }
-        return if (index >= 0) index else ranks.size
+        val name = stripSuffix(normalize(className))
+        if (name.isBlank()) return Int.MAX_VALUE
+        val normRanks = ranks.map { normalize(it) }
+        // (a) exact match (suffix already stripped above).
+        val exact = normRanks.indexOf(name)
+        if (exact >= 0) return exact
+        // (b) contains a rank word.
+        val contained = normRanks.indexOfFirst { name.contains(it) }
+        if (contained >= 0) return contained
+        // (c) numeral forms, e.g. "৩য়" / "3rd".
+        val numeral = numeralRanks[name.lowercase()]
+        if (numeral != null) return numeral
+        return ranks.size
     }
 }
 
