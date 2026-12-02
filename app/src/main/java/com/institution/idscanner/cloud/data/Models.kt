@@ -21,6 +21,7 @@ import java.util.Date
  *   users/{uid}/notices/{autoId}
  *   users/{uid}/homework/{autoId}
  *   users/{uid}/classRoutines/{autoId}
+ *   users/{uid}/fees/{studentId}_{yyyy-MM}_{monthly|exam}
  *   users/{uid}/guardianLinks/{guardian email, lowercased}
  */
 data class Student(
@@ -164,6 +165,42 @@ data class ClassRoutine(
     var subject: String = "",
     var time: String = ""
 )
+
+/**
+ * One fee record for one student, one month, one kind. Stored at
+ * users/{uid}/fees/{studentId}_{monthKey}_{kind}, where [monthKey]
+ * is "yyyy-MM" (Asia/Dhaka) and [kind] is "monthly" (মাসিক বেতন)
+ * or "exam" (পরীক্ষা ফি). The document id is the key, so saving the
+ * same student/month/kind again overwrites the SAME document and
+ * never creates a duplicate. [amount] is whole taka (BDT); the
+ * monthly default is 500, the exam amount is whatever the admin
+ * writes (0 until written). [paid] false means বকেয়া (due);
+ * [paidAt] is set (server timestamp) only when a record first
+ * becomes paid, and cleared when it becomes unpaid again.
+ * [updatedAt] is the Firestore server timestamp of the last write.
+ * Written only from the PIN-gated Admin "বেতন ও ফি" screen; read
+ * by the guardian app (see firestore.rules). Record-keeping only:
+ * no payment is collected in the app.
+ */
+data class FeeRecord(
+    @get:Exclude
+    var id: String = "",
+    var studentId: String = "",
+    var kind: String = FEE_KIND_MONTHLY,
+    var monthKey: String = "",
+    var amount: Long = 0L,
+    var paid: Boolean = false,
+    var paidAt: Date? = null,
+    @ServerTimestamp
+    var updatedAt: Date? = null
+)
+
+/** Fee kinds stored in [FeeRecord.kind]. */
+const val FEE_KIND_MONTHLY: String = "monthly"
+const val FEE_KIND_EXAM: String = "exam"
+
+/** Default monthly fee (BDT) shown for a student with no saved record. */
+const val DEFAULT_MONTHLY_FEE: Long = 500L
 
 /**
  * Guardian-to-students link for the guardian app's OTP login. Stored at
