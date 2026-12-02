@@ -40,7 +40,8 @@ import java.util.TimeZone
 // PIN-gated: these screens are only reachable from AdminScreen, after
 // the Admin PIN has been entered (see AppNav "admin-content" routes),
 // like SettingsScreen. The data written here (exam routines, notices,
-// homework, class routines) is read by the guardian app — see
+// homework, class routines, and — via the "বেতন ও ফি" screen in
+// FeesScreen.kt — fee records) is read by the guardian app — see
 // firestore.rules. Do not link these screens from the home screen.
 
 @Composable
@@ -48,7 +49,8 @@ fun AdminContentMenuScreen(
     onExamRoutines: () -> Unit,
     onNotices: () -> Unit,
     onHomework: () -> Unit,
-    onClassRoutines: () -> Unit
+    onClassRoutines: () -> Unit,
+    onFees: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("রুটিন, নোটিশ ও বাড়ির কাজ", style = MaterialTheme.typography.headlineMedium)
@@ -65,6 +67,8 @@ fun AdminContentMenuScreen(
         OutlinedButton(onClick = onHomework, modifier = Modifier.fillMaxWidth()) { Text("বাড়ির কাজ") }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onClassRoutines, modifier = Modifier.fillMaxWidth()) { Text("ক্লাস রুটিন") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onFees, modifier = Modifier.fillMaxWidth()) { Text("বেতন ও ফি") }
     }
 }
 

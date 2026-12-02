@@ -106,13 +106,15 @@ fun AppNav(vm: AppViewModel) {
                     onExamRoutines = { nav.navigate("exam-routines") },
                     onNotices = { nav.navigate("notices") },
                     onHomework = { nav.navigate("homework") },
-                    onClassRoutines = { nav.navigate("class-routines") }
+                    onClassRoutines = { nav.navigate("class-routines") },
+                    onFees = { nav.navigate("fees") }
                 )
             }
             composable("exam-routines") { ExamRoutinesScreen(vm) }
             composable("notices") { NoticesScreen(vm) }
             composable("homework") { HomeworkScreen(vm) }
             composable("class-routines") { ClassRoutinesScreen(vm) }
+            composable("fees") { FeesScreen(vm) }
             composable("form") {
                 StudentFormScreen(vm, existing = null) { nav.popBackStack() }
             }

@@ -11,6 +11,7 @@ import com.institution.idscanner.cloud.data.CloudRepository
 import com.institution.idscanner.cloud.data.CloudSettings
 import com.institution.idscanner.cloud.data.ClassRoutine
 import com.institution.idscanner.cloud.data.ExamRoutine
+import com.institution.idscanner.cloud.data.FeeRecord
 import com.institution.idscanner.cloud.data.Holiday
 import com.institution.idscanner.cloud.data.Homework
 import com.institution.idscanner.cloud.data.Notice
@@ -47,6 +48,9 @@ class AppViewModel(
     val homework: StateFlow<List<Homework>> = repo.homework
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val classRoutines: StateFlow<List<ClassRoutine>> = repo.classRoutines
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Live list of fee records for the PIN-gated "বেতন ও ফি" screen (v1.11). */
+    val fees: StateFlow<List<FeeRecord>> = repo.fees
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val institutionName = settings.institutionName
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
@@ -153,6 +157,8 @@ class AppViewModel(
     fun addClassRoutine(routine: ClassRoutine) = viewModelScope.launch { repo.addClassRoutine(routine) }
     fun updateClassRoutine(routine: ClassRoutine) = viewModelScope.launch { repo.updateClassRoutine(routine) }
     fun deleteClassRoutine(id: String) = viewModelScope.launch { repo.deleteClassRoutine(id) }
+    /** Fees (v1.11, Admin-only entry): creates/overwrites one record. */
+    fun saveFee(record: FeeRecord) = viewModelScope.launch { repo.saveFeeRecord(record) }
     fun setInstitutionName(name: String) = viewModelScope.launch { settings.setInstitutionName(name) }
     fun setAdminPin(pin: String) = viewModelScope.launch { settings.setAdminPin(pin) }
 

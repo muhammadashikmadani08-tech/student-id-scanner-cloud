@@ -40,6 +40,7 @@ class CloudRepository(val uid: String) {
     private fun noticesRef() = userDoc().collection("notices")
     private fun homeworkRef() = userDoc().collection("homework")
     private fun classRoutinesRef() = userDoc().collection("classRoutines")
+    private fun feesRef() = userDoc().collection("fees")
     private fun profileRef() = userDoc().collection("settings").document("profile")
 
     val allStudents: Flow<List<Student>> = callbackFlow {
@@ -483,6 +484,68 @@ class CloudRepository(val uid: String) {
         val trimmed = id.trim()
         if (trimmed.isBlank()) return
         classRoutinesRef().document(trimmed).delete().await()
+    }
+
+    // ---- Fees (v1.11) ----
+    //
+    // Record-keeping only: the PIN-gated Admin "বেতন ও ফি" screen
+    // writes these; the guardian app reads them (see firestore.rules).
+    // Document id is "{studentId}_{monthKey}_{kind}", so saving the
+    // same student/month/kind always overwrites the SAME document
+    // and never duplicates. All fields are trimmed/normalised on
+    // write, following the v1.9 collections above.
+
+    /** Live list of all fee records (every month, both kinds). The
+     *  UI filters to the selected month and sorts students on the
+     *  client, so no composite Firestore index is needed. */
+    val fees: Flow<List<FeeRecord>> = callbackFlow {
+        val reg = feesRef().addSnapshotListener { snap, _ ->
+            val list = snap?.documents?.mapNotNull { doc ->
+                doc.toObject(FeeRecord::class.java)?.also { it.id = doc.id }
+            }.orEmpty()
+            trySend(
+                list.sortedWith(
+                    compareBy<FeeRecord>({ it.monthKey }, { it.studentId }, { it.kind })
+                )
+            )
+        }
+        awaitClose { reg.remove() }
+    }
+
+    /**
+     * Saves (creates or overwrites) one fee record. [record.amount]
+     * is clamped to >= 0. [record.paidAt] is managed here, never
+     * taken from the caller: it is set to the server timestamp when
+     * a record first becomes paid, kept when an already-paid record
+     * is re-saved still paid, and deleted when a record becomes
+     * unpaid. [record.updatedAt] is always the server timestamp.
+     * A blank student id, month key or unknown kind is ignored.
+     */
+    suspend fun saveFeeRecord(record: FeeRecord) {
+        val studentId = record.studentId.trim()
+        val monthKey = record.monthKey.trim()
+        val kind = record.kind.trim()
+        if (studentId.isBlank() || monthKey.isBlank()) return
+        if (kind != FEE_KIND_MONTHLY && kind != FEE_KIND_EXAM) return
+        val amount = record.amount.coerceAtLeast(0L)
+        val docId = "${studentId}_${monthKey}_$kind"
+        val ref = feesRef().document(docId)
+        val wasPaid = runCatching { ref.get().await().getBoolean("paid") }.getOrNull() ?: false
+        val data = mutableMapOf<String, Any>(
+            "studentId" to studentId,
+            "kind" to kind,
+            "monthKey" to monthKey,
+            "amount" to amount,
+            "paid" to record.paid,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        when {
+            record.paid && !wasPaid -> data["paidAt"] = FieldValue.serverTimestamp()
+            !record.paid -> data["paidAt"] = FieldValue.delete()
+            // Already paid and still paid: omit paidAt so the merge
+            // keeps the original payment time.
+        }
+        ref.set(data, SetOptions.merge()).await()
     }
 
     // ---- Guardian links (users/{uid}/guardianLinks/{E.164 phone or email}) ----

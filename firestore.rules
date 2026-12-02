@@ -6,7 +6,8 @@ rules_version = '2';
 // deployable merged result: the owner block (a signed-in user may
 // read/write only their OWN users/{uid} folder) PLUS the guardian
 // read blocks below, PLUS (v1.9) read blocks for examRoutines,
-// notices, homework and classRoutines. Paste the WHOLE file into
+// notices, homework and classRoutines, PLUS (v1.11) a read block
+// for fees. Paste the WHOLE file into
 // Firebase console > Firestore Database > Rules, then Publish.
 // The guardian blocks come from the guardian repo's
 // firestore-guardian.rules; keep the two in sync when either side
@@ -81,10 +82,11 @@ rules_version = '2';
 //     owners keep using the existing owner block. (An owner who
 //     also has a guardian link under another UID is unaffected.)
 //  5. Exam routines, notices, homework and class routines
-//     (v1.9): get+list for ANY linked guardian under that owner,
+//     (v1.9) and fees (v1.11): get+list for ANY linked guardian under that owner,
 //     the same whole-collection trade-off as holidays (limit #2).
 //     The guardian app filters homework/class routines to the
-//     linked student's class on the client. Guardians can NEVER
+//     linked student's class, and fee records to the linked
+//     student, on the client. Guardians can NEVER
 //     write these collections.
 
 service cloud.firestore {
@@ -240,6 +242,18 @@ service cloud.firestore {
       allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
     }
 
+    // ---- Fees (v1.11, written only from the scanner app's
+    // PIN-gated Admin "বেতন ও ফি" screen) ----
+    // Read-only for guardians of this owner, same as holidays
+    // above: a linked guardian reads the whole collection under
+    // that owner; the guardian app filters fee records to the
+    // linked student's records on the client. Guardians can NEVER
+    // write this collection — writes stay owner-only via the
+    // owner block above.
+    match /users/{userId}/fees/{feeId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
     // ---- Owner profile: institution name (read-only for guardians) ----
     match /users/{userId}/settings/profile {
       allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
@@ -257,7 +271,8 @@ service cloud.firestore {
 //     student-id-scanner-cloud project.
 //  2. Replace the whole Rules content with THIS file (it already
 //     contains the owner block + the guardian blocks + the v1.9
-//     examRoutines/notices/homework/classRoutines blocks).
+//     examRoutines/notices/homework/classRoutines blocks + the
+//     v1.11 fees block).
 //  3. Publish. Test in the Rules Playground as an Email/Password user:
 //     - get users/{ownerUid}/students/{linkedId} with
 //       auth.token.email = the linked (lowercased) email -> allowed.
