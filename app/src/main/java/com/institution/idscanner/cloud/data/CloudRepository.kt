@@ -33,6 +33,7 @@ class CloudRepository(val uid: String) {
     private fun userDoc() = db.collection("users").document(uid)
     private fun studentsRef() = userDoc().collection("students")
     private fun attendanceRef() = userDoc().collection("attendance")
+    private fun dismissalRef() = userDoc().collection("dismissal")
     private fun historyRef() = userDoc().collection("history")
     private fun holidaysRef() = userDoc().collection("holidays")
     private fun guardianLinksRef() = userDoc().collection("guardianLinks")
@@ -91,6 +92,20 @@ class CloudRepository(val uid: String) {
         awaitClose { reg.remove() }
     }
 
+    /** Live dismissal records for one student, oldest first — mirrors
+     *  [attendanceFor]. Snapshot listener keeps the guardian app's
+     *  dismissal banner live. */
+    fun dismissalFor(studentId: String): Flow<List<DismissalRecord>> = callbackFlow {
+        val reg = dismissalRef().whereEqualTo("studentId", studentId)
+            .orderBy("date").addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(DismissalRecord::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
     /** One-shot read of every attendance record (used by CSV export). */
     suspend fun getAllAttendance(): List<AttendanceRecord> {
         return attendanceRef().get().await().documents.mapNotNull { doc ->
@@ -123,6 +138,19 @@ class CloudRepository(val uid: String) {
         val docId = "${studentId}_$date"
         attendanceRef().document(docId)
             .set(AttendanceRecord(studentId = studentId, date = date, scannedAt = nowMillis))
+            .await()
+    }
+
+    /** Records today's dismissal ("ছুটির হাজিরা", Asia/Dhaka) in the
+     *  SEPARATE dismissal collection. The composite document id makes
+     *  repeat scans on the same day idempotent (latest time wins),
+     *  exactly like [markAttendance]. Writes NOTHING to attendance
+     *  or scan history — the dismissal scan path calls only this. */
+    suspend fun markDismissal(studentId: String, nowMillis: Long = System.currentTimeMillis()) {
+        val date = dateString(nowMillis)
+        val docId = "${studentId}_$date"
+        dismissalRef().document(docId)
+            .set(DismissalRecord(studentId = studentId, date = date, scannedAt = nowMillis))
             .await()
     }
 

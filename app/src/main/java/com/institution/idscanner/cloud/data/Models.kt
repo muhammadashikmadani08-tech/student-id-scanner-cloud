@@ -13,6 +13,7 @@ import java.util.Date
  * Layout in Firestore (per signed-in user, keyed by Firebase UID):
  *   users/{uid}/students/{studentId}
  *   users/{uid}/attendance/{studentId_yyyy-MM-dd}
+ *   users/{uid}/dismissal/{studentId_yyyy-MM-dd}
  *   users/{uid}/history/{autoId}
  *   users/{uid}/settings/profile
  *   users/{uid}/holidays/{yyyy-MM-dd}
@@ -65,6 +66,24 @@ data class ScanHistory(
  * scans on the same day overwrite the same document and never duplicate.
  */
 data class AttendanceRecord(
+    @get:Exclude
+    var id: String = "",
+    var studentId: String = "",
+    var date: String = "",
+    var scannedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * One dismissal ("ছুটির হাজিরা") record per student per day. [date]
+ * is "yyyy-MM-dd" in the Asia/Dhaka timezone. The document id is
+ * "$studentId_$date", so repeat scans on the same day overwrite the
+ * same document and never duplicate — exactly like
+ * [AttendanceRecord]. Stored in a SEPARATE collection
+ * (users/{uid}/dismissal/...) so a dismissal scan never touches
+ * morning attendance or scan history; the guardian app reads it
+ * (see firestore.rules) and shows the dismissal time live.
+ */
+data class DismissalRecord(
     @get:Exclude
     var id: String = "",
     var studentId: String = "",
