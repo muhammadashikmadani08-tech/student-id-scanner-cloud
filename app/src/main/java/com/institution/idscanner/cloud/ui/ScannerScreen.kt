@@ -73,14 +73,22 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Scan modes: "attendance" records attendance + history automatically and
- *  auto-resumes with no button press; "info" only shows the student info
- *  card and writes nothing. */
+ *  auto-resumes with no button press; "dismissal" records ONLY a
+ *  dismissal ("ছুটির হাজিরা") record in the separate dismissal
+ *  collection and auto-resumes the same way — it never writes
+ *  attendance or history; "info" only shows the student info card
+ *  and writes nothing. */
 const val SCAN_MODE_ATTENDANCE = "attendance"
+const val SCAN_MODE_DISMISSAL = "dismissal"
 const val SCAN_MODE_INFO = "info"
 
 @Composable
 fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfile: (String) -> Unit) {
     val isAttendanceMode = mode == SCAN_MODE_ATTENDANCE
+    val isDismissalMode = mode == SCAN_MODE_DISMISSAL
+    // Attendance and dismissal both auto-resume with no button press;
+    // info mode waits for the manual button.
+    val isAutoResumeMode = isAttendanceMode || isDismissalMode
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -134,14 +142,16 @@ fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfi
 
     fun handleRaw(raw: String) {
         // Ignore analyzer callbacks while a result is showing: the result
-        // auto-clears in attendance mode, and the manual button clears it
-        // in info mode. Without this guard the analyzer would re-fire on
-        // the same card while the thank-you screen is up.
+        // auto-clears in attendance/dismissal mode, and the manual button
+        // clears it in info mode. Without this guard the analyzer would
+        // re-fire on the same card while the thank-you screen is up.
         if (busy || !scanning) return
         busy = true
         scope.launch {
-            // Info mode must not write attendance or history.
-            val student = vm.lookupScanned(raw, record = isAttendanceMode)
+            // Dismissal mode writes ONLY a dismissal record (never
+            // attendance/history). Info mode must not write anything.
+            val student = if (isDismissalMode) vm.lookupDismissal(raw)
+                else vm.lookupScanned(raw, record = isAttendanceMode)
             scanTimeMillis = System.currentTimeMillis()
             busy = false
             scanning = false
@@ -149,10 +159,10 @@ fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfi
         }
     }
 
-    // Attendance mode: auto-resume scanning ~3 seconds after a result
-    // (found or not-found) so nobody has to stand at the phone.
+    // Attendance/dismissal mode: auto-resume scanning ~3 seconds after a
+    // result (found or not-found) so nobody has to stand at the phone.
     LaunchedEffect(found, notFoundId) {
-        if (isAttendanceMode && (found != null || notFoundId != null)) {
+        if (isAutoResumeMode && (found != null || notFoundId != null)) {
             delay(3000)
             found = null
             notFoundId = null
@@ -201,7 +211,8 @@ fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfi
         Text("Scan Student ID", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            if (isAttendanceMode) "হাজিরা স্ক্যান — স্ক্যান করলেই হাজিরা হবে, কাউকে থাকতে হবে না।"
+            if (isDismissalMode) "ছুটির হাজিরা স্ক্যান — স্ক্যান করলেই ছুটির হাজিরা জমা হবে।"
+            else if (isAttendanceMode) "হাজিরা স্ক্যান — স্ক্যান করলেই হাজিরা হবে, কাউকে থাকতে হবে না।"
             else "তথ্য দেখুন — শুধু তথ্য দেখাবে, হাজিরা হবে না।",
             style = MaterialTheme.typography.bodyMedium
         )
@@ -312,12 +323,14 @@ fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfi
                 Text("ID দিয়ে খুঁজুন")
             }
         } else if (found != null) {
-            if (isAttendanceMode) {
-                // Attendance mode: thank-you only, no info card. Auto-resume
-                // is handled by the LaunchedEffect above — no button press.
+            if (isAutoResumeMode) {
+                // Attendance/dismissal mode: thank-you only, no info card.
+                // Auto-resume is handled by the LaunchedEffect above —
+                // no button press.
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "ধন্যবাদ আপনার হাজিরা সম্পূর্ণ",
+                    if (isDismissalMode) "ছুটির হাজিরা সম্পূর্ণ"
+                    else "ধন্যবাদ আপনার হাজিরা সম্পূর্ণ",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -348,8 +361,9 @@ fun ScannerScreen(vm: AppViewModel, mode: String = SCAN_MODE_ATTENDANCE, onProfi
                 Text("স্ক্যানের সময়: ${resultFmt.format(Date(it))}", style = MaterialTheme.typography.bodyMedium)
             }
             if (ocrText.isNotBlank()) Text("OCR পড়েছে: $ocrText", style = MaterialTheme.typography.bodySmall)
-            if (!isAttendanceMode) {
-                // Info mode only: manual rescan. Attendance mode auto-resumes.
+            if (!isAutoResumeMode) {
+                // Info mode only: manual rescan. Attendance/dismissal
+                // mode auto-resumes.
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { notFoundId = null; ocrText = ""; scanTimeMillis = null; scanning = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("পুনরায় Scan করুন")

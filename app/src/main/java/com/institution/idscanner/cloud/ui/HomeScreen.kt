@@ -67,6 +67,15 @@ fun HomeScreen(vm: AppViewModel, onNavigate: (String) -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Button(
+            onClick = { onNavigate("scanner/$SCAN_MODE_DISMISSAL") },
+            modifier = Modifier.fillMaxWidth().height(64.dp)
+        ) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+            Spacer(Modifier.height(0.dp))
+            Text("  ছুটির হাজিরা স্ক্যান", style = MaterialTheme.typography.titleLarge)
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
             onClick = { onNavigate("admin") },
             modifier = Modifier.fillMaxWidth().height(64.dp)
         ) {
