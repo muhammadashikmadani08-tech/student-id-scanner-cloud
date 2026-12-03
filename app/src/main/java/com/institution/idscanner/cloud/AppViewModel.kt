@@ -10,6 +10,7 @@ import com.institution.idscanner.cloud.data.AttendanceRecord
 import com.institution.idscanner.cloud.data.CloudRepository
 import com.institution.idscanner.cloud.data.CloudSettings
 import com.institution.idscanner.cloud.data.ClassRoutine
+import com.institution.idscanner.cloud.data.DismissalRecord
 import com.institution.idscanner.cloud.data.ExamRoutine
 import com.institution.idscanner.cloud.data.FeeRecord
 import com.institution.idscanner.cloud.data.Holiday
@@ -93,6 +94,10 @@ class AppViewModel(
     fun attendanceFor(studentId: String): Flow<List<AttendanceRecord>> =
         repo.attendanceFor(studentId)
 
+    /** Dismissal ("ছুটির হাজিরা") records for one student, oldest first. */
+    fun dismissalFor(studentId: String): Flow<List<DismissalRecord>> =
+        repo.dismissalFor(studentId)
+
     /** Every attendance record, for CSV export (one-shot read). */
     suspend fun getAllAttendance(): List<AttendanceRecord> = repo.getAllAttendance()
 
@@ -119,6 +124,17 @@ class AppViewModel(
         if (student != null && record) {
             repo.recordScan(student.studentId)
             repo.markAttendance(student.studentId)
+        }
+        return student
+    }
+
+    /** Returns the student (or null). On a hit, records ONLY today's
+     *  dismissal ("ছুটির হাজিরা") — it never calls markAttendance
+     *  and never writes a scan-history entry. */
+    suspend fun lookupDismissal(raw: String): Student? {
+        val student = repo.findByScanned(raw)
+        if (student != null) {
+            repo.markDismissal(student.studentId)
         }
         return student
     }
