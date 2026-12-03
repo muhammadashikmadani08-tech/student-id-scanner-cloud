@@ -254,6 +254,18 @@ service cloud.firestore {
       allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
     }
 
+    // ---- Dismissal (v1.12, written only from the scanner app's
+    // "ছুটির হাজিরা স্ক্যান" mode) ----
+    // Read-only for guardians of this owner, same as fees above:
+    // a linked guardian reads the whole collection under that
+    // owner; the guardian app filters dismissal records to the
+    // linked student's records on the client. Guardians can NEVER
+    // write this collection — writes stay owner-only via the
+    // owner block above.
+    match /users/{userId}/dismissal/{dismissalId} {
+      allow get, list: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
+    }
+
     // ---- Owner profile: institution name (read-only for guardians) ----
     match /users/{userId}/settings/profile {
       allow get: if isLinkedGuardian(userId) || isEmailLinkedGuardian(userId);
