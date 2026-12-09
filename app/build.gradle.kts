@@ -16,8 +16,8 @@ android {
         applicationId = "com.institution.idscanner.cloud"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.12"
+        versionCode = 8
+        versionName = "1.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
