@@ -88,7 +88,9 @@ fun HomeScreen(vm: AppViewModel, onNavigate: (String) -> Unit) {
                 Spacer(Modifier.height(18.dp))
                 HeroSection()
                 Spacer(Modifier.height(16.dp))
-                StatsRow(totalCount, presentCount, absentCount)
+                StatsRow(totalCount, presentCount, absentCount) { statMode ->
+                    onNavigate("stats/$statMode")
+                }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AttendanceCard(
@@ -265,30 +267,34 @@ private fun MosqueIllustration(modifier: Modifier = Modifier) {
     }
 }
 
-/** Live counts row: total students, today's present, today's absent. */
+/** Live counts row: total students, today's present, today's absent.
+ * Tapping a card opens the matching student list ([AttendanceStatsScreen]). */
 @Composable
-private fun StatsRow(total: Int, present: Int, absent: Int) {
+private fun StatsRow(total: Int, present: Int, absent: Int, onStatClick: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         StatCard(
             modifier = Modifier.weight(1f),
             icon = Icons.Filled.People,
             value = total,
             label = "মোট শিক্ষার্থী",
-            accent = Green700
+            accent = Green700,
+            onClick = { onStatClick(STATS_MODE_ALL) }
         )
         StatCard(
             modifier = Modifier.weight(1f),
             icon = Icons.Filled.EventAvailable,
             value = present,
             label = "আজকের উপস্থিতি",
-            accent = Green700
+            accent = Green700,
+            onClick = { onStatClick(STATS_MODE_PRESENT) }
         )
         StatCard(
             modifier = Modifier.weight(1f),
             icon = Icons.Filled.PersonAdd,
             value = absent,
             label = "অনুপস্থিত",
-            accent = Orange
+            accent = Orange,
+            onClick = { onStatClick(STATS_MODE_ABSENT) }
         )
     }
 }
@@ -299,9 +305,11 @@ private fun StatCard(
     icon: ImageVector,
     value: Int,
     label: String,
-    accent: Color
+    accent: Color,
+    onClick: () -> Unit
 ) {
     Card(
+        onClick = onClick,
         modifier = modifier.height(108.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),

@@ -112,6 +112,13 @@ fun AppNav(vm: AppViewModel) {
                 WeeklyAttendanceScreen(vm, id)
             }
             composable("history") { HistoryScreen(vm) { nav.navigate("profile/$it") } }
+            composable(
+                "stats/{mode}",
+                arguments = listOf(navArgument("mode") { type = NavType.StringType; defaultValue = STATS_MODE_ALL })
+            ) { entry ->
+                val mode = entry.arguments?.getString("mode") ?: STATS_MODE_ALL
+                AttendanceStatsScreen(vm, mode) { nav.navigate("profile/$it") }
+            }
             composable("admin") {
                 AdminScreen(vm, onStudents = { nav.navigate("students") }, onAdd = { nav.navigate("form") }, onSettings = { nav.navigate("settings") }, onContent = { nav.navigate("admin-content") })
             }
