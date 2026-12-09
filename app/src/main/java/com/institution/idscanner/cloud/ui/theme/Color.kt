@@ -14,3 +14,6 @@ val Green500 = Color(0xFF43A047)
 val MintBackground = Color(0xFFF4FBF6)
 val MintCard = Color(0xFFDDEEDF)
 val BorderSoft = Color(0xFFD5E5D8)
+
+// Stats row (v1.14) addition — absent-card accent.
+val Orange = Color(0xFFEF6C00)

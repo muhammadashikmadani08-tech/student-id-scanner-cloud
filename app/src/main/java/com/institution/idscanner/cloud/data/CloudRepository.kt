@@ -106,6 +106,21 @@ class CloudRepository(val uid: String) {
         awaitClose { reg.remove() }
     }
 
+    /** Live attendance records for ALL students, newest date first —
+     *  mirrors [attendanceFor] without the per-student filter. Used by
+     *  the home stats row (v1.14): one document per student per day,
+     *  so filtering by today's date counts distinct present students. */
+    val allAttendance: Flow<List<AttendanceRecord>> = callbackFlow {
+        val reg = attendanceRef()
+            .orderBy("date", Query.Direction.DESCENDING).addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(AttendanceRecord::class.java)?.also { it.id = doc.id }
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
     /** One-shot read of every attendance record (used by CSV export). */
     suspend fun getAllAttendance(): List<AttendanceRecord> {
         return attendanceRef().get().await().documents.mapNotNull { doc ->

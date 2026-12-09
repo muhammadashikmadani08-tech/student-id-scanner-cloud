@@ -38,6 +38,9 @@ class AppViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val history: StateFlow<List<ScanHistory>> = repo.history
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Live attendance records for all students (home stats row, v1.14). */
+    val allAttendance: StateFlow<List<AttendanceRecord>> = repo.allAttendance
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     /** Live list of holidays (users/{uid}/holidays), oldest date first. */
     val holidays: StateFlow<List<Holiday>> = repo.holidays
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

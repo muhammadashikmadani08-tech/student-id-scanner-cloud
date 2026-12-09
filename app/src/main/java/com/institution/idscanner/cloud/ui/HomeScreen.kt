@@ -23,10 +23,12 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.institution.idscanner.cloud.AppViewModel
+import com.institution.idscanner.cloud.data.CloudRepository
 import com.institution.idscanner.cloud.ui.theme.BorderSoft
 import com.institution.idscanner.cloud.ui.theme.Gold
 import com.institution.idscanner.cloud.ui.theme.Green500
@@ -63,10 +66,19 @@ import com.institution.idscanner.cloud.ui.theme.Grey700
 import com.institution.idscanner.cloud.ui.theme.Ink
 import com.institution.idscanner.cloud.ui.theme.MintBackground
 import com.institution.idscanner.cloud.ui.theme.MintCard
+import com.institution.idscanner.cloud.ui.theme.Orange
 
 @Composable
 fun HomeScreen(vm: AppViewModel, onNavigate: (String) -> Unit) {
     val institutionName by vm.institutionName.collectAsState()
+    val students by vm.students.collectAsState()
+    val allAttendance by vm.allAttendance.collectAsState()
+    // One attendance document per student per day (Asia/Dhaka), so the
+    // distinct student ids with today's date are today's present count.
+    val today = CloudRepository.dateString()
+    val presentCount = allAttendance.filter { it.date == today }.map { it.studentId }.toSet().size
+    val totalCount = students.size
+    val absentCount = (totalCount - presentCount).coerceAtLeast(0)
     Box(Modifier.fillMaxSize().background(MintBackground)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             TopWaveBand()
@@ -75,10 +87,17 @@ fun HomeScreen(vm: AppViewModel, onNavigate: (String) -> Unit) {
                 HeaderRow(institutionName) { onNavigate("settings") }
                 Spacer(Modifier.height(18.dp))
                 HeroSection()
-                Spacer(Modifier.height(20.dp))
-                AttendanceCard { onNavigate("scanner/$SCAN_MODE_ATTENDANCE") }
-                Spacer(Modifier.height(12.dp))
-                DismissalCard { onNavigate("scanner/$SCAN_MODE_DISMISSAL") }
+                Spacer(Modifier.height(16.dp))
+                StatsRow(totalCount, presentCount, absentCount)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AttendanceCard(
+                        modifier = Modifier.weight(1f)
+                    ) { onNavigate("scanner/$SCAN_MODE_ATTENDANCE") }
+                    DismissalCard(
+                        modifier = Modifier.weight(1f)
+                    ) { onNavigate("scanner/$SCAN_MODE_DISMISSAL") }
+                }
                 Spacer(Modifier.height(20.dp))
                 SectionDivider()
                 Spacer(Modifier.height(16.dp))
@@ -246,11 +265,95 @@ private fun MosqueIllustration(modifier: Modifier = Modifier) {
     }
 }
 
+/** Live counts row: total students, today's present, today's absent. */
 @Composable
-private fun AttendanceCard(onClick: () -> Unit) {
+private fun StatsRow(total: Int, present: Int, absent: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Filled.People,
+            value = total,
+            label = "মোট শিক্ষার্থী",
+            accent = Green700
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Filled.EventAvailable,
+            value = present,
+            label = "আজকের উপস্থিতি",
+            accent = Green700
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Filled.PersonAdd,
+            value = absent,
+            label = "অনুপস্থিত",
+            accent = Orange
+        )
+    }
+}
+
+@Composable
+private fun StatCard(
+    modifier: Modifier,
+    icon: ImageVector,
+    value: Int,
+    label: String,
+    accent: Color
+) {
+    Card(
+        modifier = modifier.height(108.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = accent
+            ) {
+                Box(
+                    Modifier.size(36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                value.toString(),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = Ink,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 22.sp
+                )
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall.copy(color = Grey700),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttendanceCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(88.dp)
+        modifier = modifier.height(148.dp)
             .background(
                 Brush.linearGradient(listOf(Green700, Green500)),
                 RoundedCornerShape(20.dp)
@@ -259,36 +362,35 @@ private fun AttendanceCard(onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 Icons.Filled.QrCodeScanner,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(36.dp)
             )
-            Spacer(Modifier.width(16.dp))
-            Box(
-                Modifier.width(1.dp).height(48.dp)
-                    .background(Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "হাজিরা স্ক্যান",
+                style = MaterialTheme.typography.titleMedium.copy(color = Color.White),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "হাজিরা স্ক্যান",
-                    style = MaterialTheme.typography.titleLarge.copy(color = Color.White)
-                )
-                Text(
-                    "QR দিয়ে উপস্থিতি",
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        color = Color.White.copy(alpha = 0.92f)
-                    )
-                )
-            }
+            Text(
+                "QR দিয়ে উপস্থিতি",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = Color.White.copy(alpha = 0.92f)
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
             Surface(
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(28.dp),
                 shape = CircleShape,
                 color = Color.White
             ) {
@@ -297,7 +399,7 @@ private fun AttendanceCard(onClick: () -> Unit) {
                         Icons.Filled.ArrowForward,
                         contentDescription = null,
                         tint = Green700,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -306,42 +408,41 @@ private fun AttendanceCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun DismissalCard(onClick: () -> Unit) {
+private fun DismissalCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(76.dp),
+        modifier = modifier.height(148.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MintCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 Icons.Filled.DateRange,
                 contentDescription = null,
                 tint = Green700,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(36.dp)
             )
-            Spacer(Modifier.width(16.dp))
-            Box(
-                Modifier.width(1.dp).height(44.dp)
-                    .background(Green700.copy(alpha = 0.35f))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "ছুটির হাজিরা",
+                style = MaterialTheme.typography.titleMedium.copy(color = Green900),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "ছুটির হাজিরা",
-                    style = MaterialTheme.typography.titleLarge.copy(color = Green900)
-                )
-                Text(
-                    "ছুটির তথ্য সংরক্ষণ",
-                    style = MaterialTheme.typography.bodyLarge.copy(color = Grey700)
-                )
-            }
+            Text(
+                "ছুটির তথ্য সংরক্ষণ",
+                style = MaterialTheme.typography.bodySmall.copy(color = Grey700),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
             Surface(
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(28.dp),
                 shape = CircleShape,
                 color = Green700
             ) {
@@ -350,7 +451,7 @@ private fun DismissalCard(onClick: () -> Unit) {
                         Icons.Filled.ArrowForward,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
