@@ -8,6 +8,20 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// FCM push webhook config (v1.16): the endpoint URL + shared secret
+// come from local.properties (local builds) or from the GitHub Actions
+// workflow step that writes local.properties from repo secrets (CI).
+// Empty values mean "push disabled" — PushNotifier no-ops and scanning
+// works exactly as before. The secret is NEVER committed:
+// local.properties is gitignored; see local.properties.example.
+val pushProps = java.util.Properties()
+val pushPropsFile = rootProject.file("local.properties")
+if (pushPropsFile.exists()) {
+    pushPropsFile.inputStream().use { pushProps.load(it) }
+}
+fun pushProp(key: String): String =
+    pushProps.getProperty(key, "").replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.institution.idscanner.cloud"
     compileSdk = 34
@@ -16,9 +30,12 @@ android {
         applicationId = "com.institution.idscanner.cloud"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.15"
+        versionCode = 11
+        versionName = "1.16"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Push endpoint config for PushNotifier (empty = disabled).
+        buildConfigField("String", "FCM_PUSH_URL", "\"${pushProp("fcm.push.url")}\"")
+        buildConfigField("String", "FCM_PUSH_SECRET", "\"${pushProp("fcm.push.secret")}\"")
     }
 
     // Fixed debug keystore committed in keystore/debug.keystore so every
@@ -53,7 +70,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
     kotlinOptions { jvmTarget = "1.8" }
-    buildFeatures { compose = true }
+    // buildConfig = true: AGP 8 does not generate BuildConfig by
+    // default; PushNotifier reads FCM_PUSH_URL / FCM_PUSH_SECRET
+    // from it (see the buildConfigField lines in defaultConfig).
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 

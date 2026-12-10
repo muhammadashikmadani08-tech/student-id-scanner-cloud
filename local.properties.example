@@ -1,0 +1,10 @@
+# Local-only config for the FCM push webhook (v1.16). Copy this file to
+# `local.properties` and fill in the real values. NEVER commit the real
+# file: local.properties is gitignored, and CI builds get these values
+# from GitHub repo secrets instead (see fcm-push-backend/SETUP-BN.md).
+# Empty values = push disabled; scanning works normally without them.
+
+# Public HTTPS URL of the PHP push endpoint on the madrasa's hosting.
+fcm.push.url=https://dailyourdesh.top/fcm-push/notify.php
+# Shared secret from fcm-config.php (the `push_secret` value).
+fcm.push.secret=

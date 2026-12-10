@@ -16,6 +16,7 @@ import com.institution.idscanner.cloud.data.FeeRecord
 import com.institution.idscanner.cloud.data.Holiday
 import com.institution.idscanner.cloud.data.Homework
 import com.institution.idscanner.cloud.data.Notice
+import com.institution.idscanner.cloud.data.PushNotifier
 import com.institution.idscanner.cloud.data.ScanHistory
 import com.institution.idscanner.cloud.data.Student
 import com.institution.idscanner.cloud.util.LogoStore
@@ -121,23 +122,30 @@ class AppViewModel(
 
     /** Returns the student (or null). On a hit, records both the scan
      *  history entry and today's attendance — unless [record] is false
-     *  (info-only scan mode), in which case NOTHING is written. */
+     *  (info-only scan mode), in which case NOTHING is written. After
+     *  a successful attendance write, the push endpoint is told
+     *  (fire-and-forget, never blocks this call) so guardians get an
+     *  instant FCM notification. */
     suspend fun lookupScanned(raw: String, record: Boolean = true): Student? {
         val student = repo.findByScanned(raw)
         if (student != null && record) {
             repo.recordScan(student.studentId)
             repo.markAttendance(student.studentId)
+            PushNotifier.notifyAsync(viewModelScope, student.studentId, PushNotifier.EVENT_ATTENDANCE)
         }
         return student
     }
 
     /** Returns the student (or null). On a hit, records ONLY today's
      *  dismissal ("ছুটির হাজিরা") — it never calls markAttendance
-     *  and never writes a scan-history entry. */
+     *  and never writes a scan-history entry. After a successful
+     *  dismissal write, the push endpoint is told (fire-and-forget)
+     *  so guardians get an instant dismissal notification. */
     suspend fun lookupDismissal(raw: String): Student? {
         val student = repo.findByScanned(raw)
         if (student != null) {
             repo.markDismissal(student.studentId)
+            PushNotifier.notifyAsync(viewModelScope, student.studentId, PushNotifier.EVENT_DISMISSAL)
         }
         return student
     }

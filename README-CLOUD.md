@@ -86,6 +86,24 @@ artifact-এর নাম `student-id-scanner-cloud-apk`।
   আছে। প্রথম লগইনে অফলাইন ভার্সনের মতোই ৫ জন ডেমো ছাত্র (STD-1001…
   STD-1005) তৈরি হয়।
 
+## পুশ নোটিফিকেশন (v1.16, Blaze ছাড়া)
+
+স্ক্যানের পর গার্ডিয়ানের ফোনে তাৎক্ষণিক FCM নোটিফিকেশন যায় — তবে
+Firebase Cloud Functions দিয়ে নয় (Blaze আটকে আছে)। বদলে:
+
+- স্ক্যান সফল হলে `PushNotifier` হোস্টিংয়ের PHP endpoint-কে
+  (`fcm-push/notify.php`) খবর পাঠায় — fire-and-forget, স্ক্যান
+  কখনো আটকায় না।
+- endpoint সার্ভিস অ্যাকাউন্ট দিয়ে FCM HTTP v1-এ মেসেজ পাঠায়, আর
+  পাঠানোর আগে যাচাই করে আজকের হাজিরা/ছুটির ডকুমেন্ট আসলেই আছে কি
+  না; একই দিনে একই ছাত্রের একই ইভেন্টে একবারের বেশি পাঠায় না।
+- endpoint-এর ঠিকানা ও secret বিল্ডের সময় `local.properties`
+  (`fcm.push.url`, `fcm.push.secret`) থেকে `BuildConfig`-এ বসে —
+  দেখুন `local.properties.example`। CI-তে workflow-এ
+  `local.properties` লেখার ধাপ + GitHub secret
+  (`FCM_PUSH_URL`, `FCM_PUSH_SECRET`) লাগে; না থাকলে বিল্ড হবে,
+  শুধু পুশ বন্ধ থাকবে। পুরো সেটআপ: `fcm-push-backend/SETUP-BN.md`।
+
 ## সীমাবদ্ধতা (জানা বিষয়)
 
 - এই কোড কম্পাইল করে পরীক্ষা করা হয়নি (লোকাল Gradle daemon ব্লকড);
