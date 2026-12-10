@@ -26,7 +26,10 @@ jobs:
         run: |
           test -f app/google-services.json || (echo "ERROR: app/google-services.json is missing. Drop in the real file from Firebase console (Project settings > Your apps > google-services.json) and push again. See README-CLOUD.md." && exit 1)
 
-      - name: Build debug APK
+            - name: Write FCM push config
+                    run: |
+                              printf 'fcm.push.url=%s\nfcm.push.secret=%s\n' "${{ secrets.FCM_PUSH_URL}}" "${{ secrets.FCM_PUSH_SECRET}}" > local.properties
+                              - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
       - name: Upload APK
