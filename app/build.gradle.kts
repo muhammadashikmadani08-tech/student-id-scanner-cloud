@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,7 +16,7 @@ plugins {
 // Empty values mean "push disabled" — PushNotifier no-ops and scanning
 // works exactly as before. The secret is NEVER committed:
 // local.properties is gitignored; see local.properties.example.
-val pushProps = java.util.Properties()
+val pushProps = Properties()
 val pushPropsFile = rootProject.file("local.properties")
 if (pushPropsFile.exists()) {
     pushPropsFile.inputStream().use { pushProps.load(it) }
