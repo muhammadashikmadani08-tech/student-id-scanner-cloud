@@ -44,7 +44,7 @@ object PushNotifier {
     private const val TAG = "PushNotifier"
     private const val CONNECT_TIMEOUT_MS = 4000
     private const val READ_TIMEOUT_MS = 4000
-    private val ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9\\-]{0,31}$")
+    private val ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9\\- ]{0,31}$")
 
     /**
      * Enqueues one webhook POST on Dispatchers.IO. Returns immediately.

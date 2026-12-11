@@ -32,8 +32,8 @@ android {
         applicationId = "com.institution.idscanner.cloud"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.16.1"
+        versionCode = 13
+        versionName = "1.16.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Push endpoint config for PushNotifier (empty = disabled).
         buildConfigField("String", "FCM_PUSH_URL", "\"${pushProp("fcm.push.url")}\"")
