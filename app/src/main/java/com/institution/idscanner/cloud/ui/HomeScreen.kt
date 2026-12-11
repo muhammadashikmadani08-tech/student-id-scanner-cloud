@@ -499,10 +499,8 @@ private fun ServicesGrid(onNavigate: (String) -> Unit) {
         ServiceTile("শিক্ষার্থী খুঁজুন", Icons.Filled.Search, "search"),
         ServiceTile("স্ক্যান হিস্ট্রি", Icons.Filled.History, "history"),
         ServiceTile("শিক্ষার্থীর তথ্য", Icons.Filled.Badge, "scanner/$SCAN_MODE_INFO"),
-        ServiceTile("অ্যাডমিন প্যানেল", Icons.Filled.Lock, "admin"),
-        // No separate report screen exists in the app; the scan/attendance
-        // history screen is its report, so this tile opens "history".
-        ServiceTile("হাজিরা রিপোর্ট", Icons.Filled.BarChart, "history")
+        ServiceTile("তথ্য জমা দিন", Icons.Filled.Lock, "admin"),
+        ServiceTile("স্টুডেন্টদের হাজিরা রিপোর্ট", Icons.Filled.BarChart, "report")
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { rowTiles ->

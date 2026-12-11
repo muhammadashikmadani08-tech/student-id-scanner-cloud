@@ -104,6 +104,23 @@ fun AppNav(vm: AppViewModel) {
                     isAdmin = true
                 )
             }
+            // Attendance report flow (v1.17): pick a class, then a student,
+            // then the weekly/monthly tick report. The class argument uses
+            // the same Uri-encode + blank sentinel pattern as "class/".
+            composable("report") {
+                ReportClassPickerScreen(vm) {
+                    val arg = if (it.isBlank()) NO_CLASS_ARG else android.net.Uri.encode(it)
+                    nav.navigate("report-students/$arg")
+                }
+            }
+            composable(
+                "report-students/{className}",
+                arguments = listOf(navArgument("className") { type = NavType.StringType })
+            ) { entry ->
+                val rawClassName = android.net.Uri.decode(entry.arguments?.getString("className").orEmpty())
+                val className = if (rawClassName == NO_CLASS_ARG) "" else rawClassName
+                ReportStudentListScreen(vm, className) { nav.navigate("attendance/$it") }
+            }
             composable(
                 "attendance/{id}",
                 arguments = listOf(navArgument("id") { type = NavType.StringType })
