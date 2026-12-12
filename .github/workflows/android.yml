@@ -28,7 +28,7 @@ jobs:
 
       - name: Write FCM push config
         run: |
-          printf 'fcm.push.url=%s\nfcm.push.secret=%s\n' "${{ secrets.FCM_PUSH_URL}}" "${{ secrets.FCM_PUSH_SECRET}}" > local.properties
+          printf 'fcm.push.url=%s\nfcm.push.secret=%s\nverify.url=https://dailyourdesh.top/fcm-push/verify.php\n' "${{ secrets.FCM_PUSH_URL}}" "${{ secrets.FCM_PUSH_SECRET}}" > local.properties
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
