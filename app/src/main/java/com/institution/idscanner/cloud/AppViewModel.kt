@@ -161,6 +161,22 @@ class AppViewModel(
         repo.upsert(student, newPhotoUri, context)
     }
 
+    /** Suspends until the save finishes, so the caller can check the
+     *  verification state of the link the save just wrote before
+     *  showing the code dialog (v1.18). */
+    suspend fun saveStudentAndWait(student: Student, newPhotoUri: Uri? = null) {
+        repo.upsert(student, newPhotoUri, context)
+    }
+
+    /** True only when the email link doc exists with verified=false. */
+    suspend fun isGuardianEmailPending(email: String): Boolean =
+        repo.isGuardianEmailPending(email)
+
+    /** Marks the email link verified after the server accepts the
+     *  code. Returns false when the link doc does not exist. */
+    suspend fun markGuardianEmailVerified(email: String): Boolean =
+        repo.markGuardianEmailVerified(email)
+
     fun deleteStudent(student: Student) = viewModelScope.launch {
         repo.delete(student, context)
     }

@@ -32,12 +32,16 @@ android {
         applicationId = "com.institution.idscanner.cloud"
         minSdk = 24
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.17"
+        versionCode = 15
+        versionName = "1.18"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Push endpoint config for PushNotifier (empty = disabled).
         buildConfigField("String", "FCM_PUSH_URL", "\"${pushProp("fcm.push.url")}\"")
         buildConfigField("String", "FCM_PUSH_SECRET", "\"${pushProp("fcm.push.secret")}\"")
+        // Guardian-email verification endpoint (v1.18, GuardianVerifyClient).
+        // Same shared secret as the push endpoint; empty = verification
+        // calls fail with a setup message, saving still works.
+        buildConfigField("String", "VERIFY_URL", "\"${pushProp("verify.url")}\"")
     }
 
     // Fixed debug keystore committed in keystore/debug.keystore so every

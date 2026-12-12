@@ -634,8 +634,60 @@ class CloudRepository(val uid: String) {
             removeFromGuardianEmailLink(oldEmail, student.studentId)
         }
         if (newEmail != null) {
-            addToGuardianEmailLink(newEmail, student.studentId, newPhone ?: student.phone.trim())
+            // Guardian-email verification (v1.18): a NEW or CHANGED
+            // email is written pending (verified=false) and only
+            // becomes active when the admin enters the 6-digit code
+            // sent to that email (see GuardianVerifyClient /
+            // verify.php). An UNCHANGED email keeps whatever
+            // `verified` value its link doc already has: passing
+            // null omits the field from the merge, so a verified
+            // link is never reset by re-saving, and a link doc
+            // with no `verified` field at all (every link written
+            // before v1.18) stays grandfathered as verified.
+            // A null previous email (a brand-new student) counts
+            // as a new email, so it is written pending too.
+            val emailChanged = oldEmail != newEmail
+            addToGuardianEmailLink(
+                newEmail,
+                student.studentId,
+                newPhone ?: student.phone.trim(),
+                verified = if (emailChanged) false else null
+            )
         }
+    }
+
+    /**
+     * Whether the email-keyed link doc for [email] is pending
+     * verification: true ONLY when the doc exists and its
+     * `verified` field is explicitly false. A missing doc, a
+     * missing field (pre-v1.18 links) or `verified=true` all
+     * count as verified, so old links keep working.
+     * A failed read returns false (verified) rather than blocking
+     * the save flow: the dialog simply is not shown, and the
+     * pending state can be re-checked from the profile screen.
+     */
+    suspend fun isGuardianEmailPending(email: String): Boolean {
+        val normalised = normalizeGuardianEmail(email) ?: return false
+        return runCatching {
+            val snap = guardianLinksRef().document(normalised).get().await()
+            if (!snap.exists()) false else snap.getBoolean("verified") == false
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Marks the email-keyed link doc for [email] verified, after
+     * the verify endpoint has accepted the code. Merge-only, so
+     * studentIds / phone / fcmTokens are untouched. A no-op when
+     * the doc does not exist (nothing to activate).
+     */
+    suspend fun markGuardianEmailVerified(email: String): Boolean {
+        val normalised = normalizeGuardianEmail(email) ?: return false
+        return runCatching {
+            val ref = guardianLinksRef().document(normalised)
+            if (!ref.get().await().exists()) return false
+            ref.set(mapOf("verified" to true), SetOptions.merge()).await()
+            true
+        }.getOrDefault(false)
     }
 
     /** Merges [studentId] into the link doc for [phone], creating the
@@ -681,13 +733,22 @@ class CloudRepository(val uid: String) {
      *  so re-saving the same student — or another student sharing the
      *  email — is safe. [phone] is the guardian phone when one is
      *  known; it is omitted when blank so a phone-less save cannot
-     *  erase a phone stored by another student sharing this email. */
-    private suspend fun addToGuardianEmailLink(email: String, studentId: String, phone: String) {
+     *  erase a phone stored by another student sharing this email.
+     *  [verified] is written only when non-null: false for a new /
+     *  changed email (pending verification), null to leave the
+     *  existing value untouched (see syncGuardianLinkOnSave). */
+    private suspend fun addToGuardianEmailLink(
+        email: String,
+        studentId: String,
+        phone: String,
+        verified: Boolean? = null
+    ) {
         val data = mutableMapOf<String, Any>(
             "email" to email,
             "studentIds" to FieldValue.arrayUnion(studentId)
         )
         if (phone.isNotBlank()) data["phone"] = phone
+        if (verified != null) data["verified"] = verified
         guardianLinksRef().document(email).set(data, SetOptions.merge()).await()
     }
 

@@ -8,3 +8,8 @@
 fcm.push.url=https://dailyourdesh.top/fcm-push/notify.php
 # Shared secret from fcm-config.php (the `push_secret` value).
 fcm.push.secret=
+
+# Guardian-email verification endpoint (v1.18). Same shared secret as
+# above — no separate secret. Empty = verification calls fail with a
+# setup message; student saving still works.
+verify.url=https://dailyourdesh.top/fcm-push/verify.php
